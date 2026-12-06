@@ -1769,336 +1769,200 @@ private fun ConnectionScreen(
     val selectedConfig = configs.find { it.id == selectedId }
     val connected = conn == Connection.CONNECTED || conn == Connection.CONNECTING
 
-    val hazeState = remember { HazeState() }
+    LaunchedEffect(conn) {
+        if (conn == Connection.CONNECTED) {
+            while (isActive) {
+                val ms = SpeedTest.delay()
+                delayResult = ms?.let { "${localizeDigits("$it", lang)} ${t("unit_ms")}" } ?: t("delay_failed")
+                delay(5000)
+            }
+        } else {
+            delayResult = null
+        }
+    }
+
     Box(modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalHazeState provides hazeState) {
-            Column(
-                Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable { onOpenPicker() },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), Color(0xFF18B7B0).copy(alpha = 0.08f))))
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                t("selected_server"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                repeat(3) {
-                                    Box(
-                                        Modifier.size(8.dp).background(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-                                            CircleShape
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                if (selectedConfig != null) {
-                                    val cursorT by rememberInfiniteTransition(label = "cursor").animateFloat(
-                                        initialValue = 0f,
-                                        targetValue = 1f,
-                                        animationSpec = infiniteRepeatable(tween(1060, easing = LinearEasing)),
-                                        label = "cursorBlink"
-                                    )
-                                    val fullName = selectedConfig.name
-                                    var typed by remember(fullName) { mutableStateOf(0) }
-                                    LaunchedEffect(fullName) {
-                                        typed = 0
-                                        if (fullName.isNotEmpty()) {
-                                            val per = (1100L / fullName.length).coerceAtLeast(30L)
-                                            while (typed < fullName.length) {
-                                                delay(per)
-                                                typed++
-                                            }
-                                        }
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            flagRuns(fullName.take(typed), monoLatinFont()),
-                                            inlineContent = flagInlineContent(
-                                                fullName.take(typed),
-                                                MaterialTheme.typography.titleMedium.fontSize
-                                            ),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Box(
-                                            Modifier.padding(start = 3.dp)
-                                                .size(width = 8.dp, height = 17.dp)
-                                                .graphicsLayer { alpha = if (cursorT < 0.5f) 1f else 0f }
-                                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.dp))
-                                        )
-                                    }
-                                    Spacer(Modifier.height(5.dp))
-                                    if (selectedConfig.locked) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Filled.Lock, contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                monoText(t("locked_config")),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            monoText(n("${selectedConfig.address}:${selectedConfig.port}")),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                } else {
-                                    val idleBlink by rememberInfiniteTransition(label = "idleCursor").animateFloat(
-                                        initialValue = 0f,
-                                        targetValue = 1f,
-                                        animationSpec = infiniteRepeatable(tween(1060, easing = LinearEasing)),
-                                        label = "idleCursorBlink"
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            monoText(t("tap_choose")),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Box(
-                                            Modifier.padding(start = 3.dp)
-                                                .size(width = 8.dp, height = 15.dp)
-                                                .graphicsLayer { alpha = if (idleBlink < 0.5f) 1f else 0f }
-                                                .background(
-                                                    MaterialTheme.colorScheme.primary,
-                                                    RoundedCornerShape(1.dp)
-                                                )
-                                        )
-                                    }
-                                }
-                            }
-                            Icon(
-                                Icons.Filled.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 10.dp)
-                            )
-                        }
-                    }
-                }
-
-                var btnPressed by remember { mutableStateOf(false) }
-                val glowActive = !connected && selectedConfig != null && !btnPressed
-                val glowAlpha by animateFloatAsState(
-                    targetValue = if (glowActive) 1f else 0f,
-                    animationSpec = tween(300),
-                    label = "glowAlpha"
+                Text(
+                    "PIX",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 3.sp,
+                    color = MaterialTheme.colorScheme.primary
                 )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                btnPressed = true
-                                waitForUpOrCancellation()
-                                btnPressed = false
-                            }
-                        }
-                ) {
-                    val netOffline = rememberInternetOffline()
-                    val alive by TunnelHealth.alive.collectAsState()
-                    val deadTunnel = conn == Connection.CONNECTED && alive == false
-                    val stateTint by animateColorAsState(
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            val isOnline = conn == Connection.CONNECTED
+            val circleColor by animateColorAsState(
+                targetValue = when {
+                    conn == Connection.CONNECTING -> Color(0xFFFFA94D)
+                    isOnline -> AppGreen
+                    else -> MaterialTheme.colorScheme.primary
+                },
+                animationSpec = tween(350),
+                label = "pixCircleColor"
+            )
+            val pulse by rememberInfiniteTransition(label = "pixPulse").animateFloat(
+                initialValue = 0.94f,
+                targetValue = 1.04f,
+                animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
+                label = "pixPulseScale"
+            )
+            Box(
+                modifier = Modifier
+                    .size(224.dp)
+                    .graphicsLayer {
+                        val scale = if (isOnline) pulse else 1f
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(circleColor.copy(alpha = 0.22f), circleColor.copy(alpha = 0.06f), Color.Transparent)
+                        )
+                    )
+                    .border(2.dp, circleColor.copy(alpha = 0.55f), CircleShape)
+                    .padding(13.dp)
+                    .clip(CircleShape)
+                    .background(circleColor)
+                    .clickable(enabled = selectedConfig != null || connected || picking) {
                         when {
-                            netOffline || deadTunnel -> Color(0xFFE0413C)
-                            conn == Connection.CONNECTING -> Color(0xFFFFA94D)
-                            connected -> AppGreen
-                            else -> MaterialTheme.colorScheme.primary
+                            picking -> onCancelPick()
+                            connected -> onDisconnect()
+                            else -> selectedConfig?.let(onConnect)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        painter = painterResource(R.drawable.logo),
+                        contentDescription = "PIX",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(82.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        when {
+                            picking -> t("finding_fastest")
+                            conn == Connection.CONNECTING -> t("connecting_cancel")
+                            isOnline -> t("disconnect")
+                            else -> t("connect")
                         },
-                        tween(450),
-                        label = "connTint"
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
                     )
-                    val enabled = connected || selectedConfig != null
-                    val press by animateFloatAsState(
-                        if (btnPressed && enabled) 0.97f else 1f,
-                        tween(140, easing = FastOutSlowInEasing),
-                        label = "connPress"
-                    )
-                    Box(
-                        Modifier.matchParentSize()
-                            .graphicsLayer { scaleX = press; scaleY = press }
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(stateTint, lerp(stateTint, Color.White, 0.16f), stateTint)
-                                )
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(24.dp))
-                            .clickable(enabled = enabled || picking) {
-                                when {
-                                    picking -> onCancelPick()
-                                    connected -> onDisconnect()
-                                    else -> selectedConfig?.let { onConnect(it) }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ConnectSweep(
-                            color = Color.White.copy(alpha = 0.65f),
-                            active = conn == Connection.CONNECTING,
-                            modifier = Modifier.matchParentSize()
-                        )
-                        AnimatedContent(
-                            targetState = if (picking) PICKING_LABEL else conn.name,
-                            transitionSpec = {
-                                (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 2 } +
-                                        fadeIn(tween(340))) togetherWith
-                                        (slideOutVertically(tween(340, easing = FastOutSlowInEasing)) { -it / 2 } +
-                                                fadeOut(tween(200)))
-                            },
-                            label = "connLabel",
-                            modifier = Modifier.fillMaxSize()
-                        ) { key ->
-                            val isPicking = key == PICKING_LABEL
-                            val spinning = isPicking || key == Connection.CONNECTING.name
-                            val spin by rememberInfiniteTransition(label = "connSpin")
-                                .animateFloat(
-                                    initialValue = 0f,
-                                    targetValue = 360f,
-                                    animationSpec = infiniteRepeatable(
-                                        tween(900, easing = LinearEasing),
-                                        RepeatMode.Restart
-                                    ),
-                                    label = "connSpinAngle"
-                                )
-                            Row(
-                                Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    when {
-                                        isPicking -> Icons.Filled.Autorenew
-                                        key == Connection.CONNECTING.name -> Icons.Filled.Autorenew
-                                        key == Connection.CONNECTED.name -> Icons.Filled.PowerSettingsNew
-                                        else -> Icons.Filled.Bolt
-                                    },
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .graphicsLayer { rotationZ = if (spinning) spin else 0f }
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    when {
-                                        isPicking -> t("finding_fastest")
-                                        key == Connection.CONNECTING.name -> t("connecting_cancel")
-                                        key == Connection.CONNECTED.name -> t("disconnect")
-                                        else -> t("connect")
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = conn == Connection.CONNECTED,
-                    enter = fadeIn(tween(300)) + expandVertically(tween(300)),
-                    exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        StatBox(
-                            speed = downSpeed,
-                            total = totalDown,
-                            icon = Icons.Filled.ArrowDownward,
-                            color = Color(0xFF35E0FF),
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatBox(
-                            speed = upSpeed,
-                            total = totalUp,
-                            icon = Icons.Filled.ArrowUpward,
-                            color = Color(0xFFFF4DD8),
-                            modifier = Modifier.weight(1f)
-                        )
-                        BounceOutlinedButton(
-                            onClick = {
-                                delayRunning = true; delayResult = null
-                                scope.launch {
-                                    val ms = SpeedTest.delay()
-                                    delayResult = if (ms != null) "${localizeDigits("$ms", lang)} ${t("unit_ms")}" else t("delay_failed")
-                                    delayRunning = false
-                                }
-                            },
-                            enabled = !delayRunning,
-                            minHeight = 44.dp,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            when {
-                                delayRunning -> Text("…", style = MaterialTheme.typography.labelLarge)
-                                delayResult != null -> Text(delayResult!!, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                else -> Icon(Icons.Filled.NetworkCheck, contentDescription = t("real_delay"), modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                }
-
-                val globeStyle by store.globeStyle.collectAsState()
-                if (globeStyle == "dots") {
-                    DotGlobeSection(Modifier.weight(1f).fillMaxWidth())
-                } else {
-                    EarthSection(Modifier.weight(1f).fillMaxWidth())
                 }
             }
+
+            Text(
+                when {
+                    picking -> t("finding_fastest")
+                    conn == Connection.CONNECTING -> t("connecting_cancel")
+                    isOnline -> "CONNECTED"
+                    else -> "DISCONNECTED"
+                },
+                color = if (isOnline) AppGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { onOpenPicker() },
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            t("selected_server"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            selectedConfig?.name ?: t("tap_choose"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.ArrowDownward, contentDescription = null, tint = Color(0xFF35BCE8))
+                        Text(t("download"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatSpeed(downSpeed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.ArrowUpward, contentDescription = null, tint = Color(0xFFE56ACB))
+                        Text(t("upload"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatSpeed(upSpeed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.NetworkCheck, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(t("real_delay"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (isOnline) (delayResult ?: "…") else "—",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (isOnline) t("disconnect") else t("connect"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
