@@ -1917,38 +1917,34 @@ private fun ConnectionScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                StatBox(
+                    speed = downSpeed,
+                    total = totalDown,
+                    icon = Icons.Filled.ArrowDownward,
+                    color = Color(0xFF35BCE8),
+                    modifier = Modifier.weight(1f)
+                )
+                StatBox(
+                    speed = upSpeed,
+                    total = totalUp,
+                    icon = Icons.Filled.ArrowUpward,
+                    color = Color(0xFFE56ACB),
+                    modifier = Modifier.weight(1f)
+                )
                 Card(
                     modifier = Modifier.weight(1f),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Filled.ArrowDownward, contentDescription = null, tint = Color(0xFF35BCE8))
-                        Text(t("download"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatSpeed(downSpeed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Filled.ArrowUpward, contentDescription = null, tint = Color(0xFFE56ACB))
-                        Text(t("upload"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatSpeed(upSpeed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Icon(Icons.Filled.NetworkCheck, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(t("real_delay"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            if (isOnline) (delayResult ?: "…") else "—",
+                            if (conn == Connection.CONNECTED) (delayResult ?: "…") else "—",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
