@@ -2424,7 +2424,7 @@ private fun ConfigPickerScreen(
                     when (testAllState) {
                         1 -> t("testing")
                         2 -> t("test_completed")
-                        else -> t("test_all")
+                        else -> "بررسی پینگ همه"
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -3496,7 +3496,7 @@ private fun AddServerPanel(
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AddTile(Icons.Filled.ContentPaste, t("paste_clipboard"), onPaste, Modifier.weight(1f))
-                        AddTile(Icons.Filled.Add, t("add_manually"), onManual, Modifier.weight(1f))
+                        AddTile(Icons.Filled.Add, "کانفیگ جدید", onManual, Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AddTile(Icons.Filled.UploadFile, t("import_from_file"), onImport, Modifier.weight(1f))
