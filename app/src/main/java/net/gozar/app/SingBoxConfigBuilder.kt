@@ -58,9 +58,7 @@ object SingBoxConfigBuilder {
                 require(config.uuid.isNotBlank()) { "VLESS UUID is required" }
                 outbound.put("uuid", config.uuid)
                 if (config.flow.isNotBlank()) outbound.put("flow", config.flow)
-                if (config.encryption.isNotBlank() && config.encryption != "none") {
-                    outbound.put("encryption", config.encryption)
-                }
+                // sing-box VLESS uses UUID, flow, TLS and packet_encoding; it has no Xray-style encryption field.
             }
             "vmess" -> {
                 require(config.uuid.isNotBlank()) { "VMess UUID is required" }
