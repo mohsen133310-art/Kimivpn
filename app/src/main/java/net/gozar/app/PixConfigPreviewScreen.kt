@@ -38,7 +38,7 @@ fun PixConfigPreviewScreen(
     val clipboard = LocalClipboardManager.current
     val json = remember(config) {
         runCatching { SingBoxConfigBuilder.build(config) }
-            .getOrElse { "{\\n  \\"error\\": \\"کانفیگ قابل ساخت نیست: ${it.message ?: "خطای نامشخص"}\\"\\n}" }
+            .getOrElse { """{"error":"کانفیگ قابل ساخت نیست: ${it.message ?: "خطای نامشخص"}"}""" }
     }
     Column(
         modifier = modifier.fillMaxSize()
