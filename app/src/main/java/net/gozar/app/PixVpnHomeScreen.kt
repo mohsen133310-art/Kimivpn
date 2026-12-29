@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 /**
  * Redesigned PIX VPN home screen.
@@ -60,10 +65,43 @@ fun PixVpnHomeScreen(
     onOpenPicker: () -> Unit,
     onConnect: (ProxyConfig) -> Unit,
     onDisconnect: () -> Unit,
+    onCancelPick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val configs by store.configs.collectAsState()
     val connection by VpnState.state.collectAsState()
+    val error by VpnState.error.collectAsState()
+    val picking by VpnState.picking.collectAsState()
+    var totalUp by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var totalDown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var upSpeed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var downSpeed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+
+    LaunchedEffect(Unit) {
+        VpnBridge.counters.collect { counters ->
+            totalUp = counters.totalUp
+            totalDown = counters.totalDown
+            upSpeed = counters.upSpeed
+            downSpeed = counters.downSpeed
+        }
+    }
+
+    LaunchedEffect(connection) {
+        val off = connection != Connection.CONNECTED && connection != Connection.CONNECTING
+        val rx = android.net.TrafficStats.getTotalRxBytes()
+        if (rx == android.net.TrafficStats.UNSUPPORTED.toLong()) return@LaunchedEffect
+        UsageStore.syncDirect(rx, android.net.TrafficStats.getTotalTxBytes(), off)
+        if (!off) return@LaunchedEffect
+        while (isActive) {
+            delay(5000)
+            UsageStore.syncDirect(
+                android.net.TrafficStats.getTotalRxBytes(),
+                android.net.TrafficStats.getTotalTxBytes(),
+                true
+            )
+        }
+    }
+
     val selectedConfig = configs.find { it.id == selectedId }
 
     val connected = connection == Connection.CONNECTED
@@ -88,6 +126,7 @@ fun PixVpnHomeScreen(
                     )
                 )
             )
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -138,6 +177,7 @@ fun PixVpnHomeScreen(
             Text(
                 text = when {
                     connected -> "اتصال برقرار است"
+                    picking -> "در حال انتخاب بهترین سرور..."
                     connecting -> "در حال اتصال..."
                     else -> "آماده اتصال"
                 },
@@ -148,6 +188,7 @@ fun PixVpnHomeScreen(
             Text(
                 text = when {
                     connected -> "ارتباط شما از طریق سرور انتخابی برقرار شده است"
+                    picking -> "در حال بررسی سرورها؛ کمی صبر کنید"
                     connecting -> "لطفاً چند لحظه صبر کنید"
                     else -> "برای شروع، دکمه اتصال را بزنید"
                 },
@@ -169,9 +210,12 @@ fun PixVpnHomeScreen(
                         )
                     )
                     .border(2.dp, statusColor.copy(alpha = 0.65f), CircleShape)
-                    .clickable(enabled = !connecting && (connected || selectedConfig != null)) {
-                        if (connected) onDisconnect()
-                        else selectedConfig?.let(onConnect)
+                    .clickable(enabled = picking || !connecting && (connected || selectedConfig != null)) {
+                        when {
+                            picking -> onCancelPick()
+                            connected -> onDisconnect()
+                            else -> selectedConfig?.let(onConnect)
+                        }
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -197,7 +241,7 @@ fun PixVpnHomeScreen(
             }
 
             Text(
-                text = if (connected) "برای قطع اتصال لمس کنید" else "برای اتصال لمس کنید",
+                text = when { picking -> "برای لغو انتخاب لمس کنید"; connected -> "برای قطع اتصال لمس کنید"; else -> "برای اتصال لمس کنید" },
                 color = Color(0xFF796A8C),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -269,7 +313,54 @@ fun PixVpnHomeScreen(
             )
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFE9E1F7))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(15.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("↓ دانلود", color = Color(0xFF81758D), fontSize = 11.sp)
+                    Text(
+                        "${pixFormatBytes(downSpeed)}/ثانیه",
+                        color = Color(0xFF7040CE),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("کل: ${pixFormatBytes(totalDown)}", color = Color(0xFF9A8FA6), fontSize = 10.sp)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("↑ آپلود", color = Color(0xFF81758D), fontSize = 11.sp)
+                    Text(
+                        "${pixFormatBytes(upSpeed)}/ثانیه",
+                        color = Color(0xFF7040CE),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("کل: ${pixFormatBytes(totalUp)}", color = Color(0xFF9A8FA6), fontSize = 10.sp)
+                }
+            }
+        }
+
+        if (!error.isNullOrBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4F2)),
+                border = BorderStroke(1.dp, Color(0xFFF3C7C1))
+            ) {
+                Text(
+                    text = "خطای اتصال: ${error}",
+                    color = Color(0xFFB42318),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(13.dp)
+                )
+            }
+        }
 
         OutlinedButton(
             onClick = onOpenPicker,
@@ -282,4 +373,12 @@ fun PixVpnHomeScreen(
             Text("  مدیریت و انتخاب سرورها", fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+
+private fun pixFormatBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024 -> "%.1f KB".format(bytes / 1024.0)
+    bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
+    else -> "%.2f GB".format(bytes / (1024.0 * 1024 * 1024.0))
 }
