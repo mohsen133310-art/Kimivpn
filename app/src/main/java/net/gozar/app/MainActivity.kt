@@ -1592,7 +1592,8 @@ private fun GozarApp(
                             selectedId = selectedId,
                             onOpenPicker = { showPicker = true },
                             onConnect = onConnect,
-                            onDisconnect = onDisconnect
+                            onDisconnect = onDisconnect,
+                            onCancelPick = onCancelPick
                         )
                     }
                 }
