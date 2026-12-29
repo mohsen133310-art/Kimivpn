@@ -53,6 +53,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 
 /**
@@ -110,6 +113,7 @@ fun PixVpnHomeScreen(
     }
 
     val selectedConfig = configs.find { it.id == selectedId }
+    val actionScope = androidx.compose.runtime.rememberCoroutineScope()
     var pingText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     var pingBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var refreshBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -383,12 +387,12 @@ fun PixVpnHomeScreen(
                     if (!pingBusy) {
                         pingBusy = true
                         pingText = "در حال بررسی..."
-                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                            val ms = runCatching { SingBoxProbe.measureDelay(cfg) }.getOrDefault(-1)
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                pingText = if (ms >= 0) "پینگ: ${ms} ms" else "سرور پاسخ نداد"
-                                pingBusy = false
+                        actionScope.launch {
+                            val ms = withContext(Dispatchers.IO) {
+                                runCatching { SingBoxProbe.measureDelay(cfg) }.getOrDefault(-1)
                             }
+                            pingText = if (ms >= 0) "پینگ: ${ms} ms" else "سرور پاسخ نداد"
+                            pingBusy = false
                         }
                     }
                 },
@@ -405,11 +409,13 @@ fun PixVpnHomeScreen(
                     if (!refreshBusy) {
                         refreshBusy = true
                         refreshText = "در حال به‌روزرسانی..."
-                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        actionScope.launch {
                             var updated = 0
                             var failed = 0
                             for (sub in store.subscriptions.value.filter { it.url.isNotBlank() }) {
-                                val result = runCatching { SubscriptionFetcher.fetchFull(sub.url) }
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { SubscriptionFetcher.fetchFull(sub.url) }
+                                }
                                 result.onSuccess { data ->
                                     store.upsertSubscription(
                                         sub.copy(lastUpdated = System.currentTimeMillis()),
@@ -418,10 +424,8 @@ fun PixVpnHomeScreen(
                                     updated += data.configs.size
                                 }.onFailure { failed++ }
                             }
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                refreshText = "به‌روزرسانی: $updated کانفیگ؛ خطا: $failed"
-                                refreshBusy = false
-                            }
+                            refreshText = "به‌روزرسانی: $updated کانفیگ؛ خطا: $failed"
+                            refreshBusy = false
                         }
                     }
                 },
