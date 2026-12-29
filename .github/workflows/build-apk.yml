@@ -3,7 +3,7 @@ name: Build KimiVPN APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, sing-box-migration]
     paths:
       - 'app/**'
       - 'strongswan/**'
@@ -80,15 +80,19 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APKs
+      - name: Run unit tests
         run: |
           chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build debug APKs
+        run: |
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Collect APKs
         run: |
           mkdir -p dist
-          find app/build/outputs/apk/debug -name '*.apk' -exec cp {} dist/ \;
+          find app/build/outputs/apk/debug -name '*.apk' -exec cp {} dist/ \\;
           ls -lh dist
           test -n "$(find dist -name '*.apk' -print -quit)"
 

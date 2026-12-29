@@ -100,7 +100,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // Keep Xray during the staged migration; GozarVpnService still uses this AAR.
     implementation(files("libs/gozarcore.aar"))
+    // Pinned upstream sing-box mobile core; Android service integration follows in this branch.
+    implementation("com.github.singbox-libbox:libbox-android:1.14.11")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("dev.chrisbanes.haze:haze:1.6.0")
     implementation("com.google.zxing:core:3.5.3")
