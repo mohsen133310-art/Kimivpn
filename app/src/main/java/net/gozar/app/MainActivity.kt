@@ -1587,13 +1587,12 @@ private fun GozarApp(
                             }
                         )
                         "tornodes" -> TorNodesScreen(store = store)
-                        else -> ConnectionScreen(
+                        else -> PixVpnHomeScreen(
                             store = store,
                             selectedId = selectedId,
                             onOpenPicker = { showPicker = true },
                             onConnect = onConnect,
-                            onDisconnect = onDisconnect,
-                            onCancelPick = onCancelPick
+                            onDisconnect = onDisconnect
                         )
                     }
                 }
