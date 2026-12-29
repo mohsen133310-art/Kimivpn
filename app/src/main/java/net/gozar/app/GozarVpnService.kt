@@ -6,10 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
+import android.net.TrafficStats
+import android.os.Process
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
-import gozarcore.Gozarcore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,8 +19,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import io.nekohasekai.libbox.CommandServer
+import io.nekohasekai.libbox.CommandServerHandler
+import io.nekohasekai.libbox.OverrideOptions
+import io.nekohasekai.libbox.SystemProxyStatus
+import io.nekohasekai.libbox.SetupOptions
+import io.nekohasekai.libbox.setup
+import io.nekohasekai.libbox.newCommandServer
 
-class GozarVpnService : VpnService() {
+class GozarVpnService : VpnService(), CommandServerHandler {
 
     private var tunFd: ParcelFileDescriptor? = null
     private var aetherSpec: AetherSpec? = null
@@ -32,15 +40,12 @@ class GozarVpnService : VpnService() {
     @Volatile private var tearingDown = false
     private var autoSelector: AutoSelector? = null
     private var autoJob: Job? = null
+    @Volatile private var commandServer: CommandServer? = null
+    @Volatile private var activeConfig: String = ""
 
     override fun onCreate() {
         super.onCreate()
-        Gozarcore.setLogger(object : gozarcore.Logger {
-            override fun log(line: String?) {
-                Log.i("XrayCore", line ?: "")
-            }
-        })
-        TorLog.sink = { line -> Log.i("XrayCore", line) }
+        TorLog.sink = { line -> Log.i("VPN", line) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -74,76 +79,94 @@ class GozarVpnService : VpnService() {
     }
 
     private fun startTunnel(configJson: String) {
-        if (tunFd != null) return
+        if (commandServer != null) return
         tearingDown = false
+        activeConfig = configJson
         startForeground(NOTIF_ID, buildNotification())
-
         scope.launch {
-            val builder = Builder()
-                .setSession("GozarNet")
-                .setMtu(1500)
-                .addAddress("10.10.0.2", 32)
-                .addDnsServer("1.1.1.1")
-                .addRoute("0.0.0.0", 0)
-
-            applyPerApp(builder)
-
-            val pfd = builder.establish()
-            if (pfd == null) {
-                die("VPN permission not granted")
-                return@launch
-            }
-            tunFd = pfd
-
             try {
-                setupGeoAssets()
-                val spec = aetherSpec
-                if (spec != null) {
-                    if (!AetherController.available(applicationContext)) {
-                        die("Aether engine is not bundled in this build")
-                        return@launch
-                    }
-                    val up = withContext(Dispatchers.IO) {
-                        AetherController.start(applicationContext, spec)
-                    }
-                    if (!up) {
-                        AetherController.stop()
-                        TorController.stop()
-                        die("Aether failed to start")
-                        return@launch
-                    }
+                val workDir = getExternalFilesDir(null) ?: filesDir
+                workDir.mkdirs()
+                setup(SetupOptions(
+                    basePath = filesDir.absolutePath,
+                    workingPath = workDir.absolutePath,
+                    tempPath = cacheDir.absolutePath,
+                    fixAndroidStack = false,
+                    commandServerListenPort = 0,
+                    commandServerSecret = "",
+                    logMaxLines = 3000,
+                    debug = BuildConfig.DEBUG,
+                    crashReportSource = "KimiVPN",
+                    appVersion = BuildConfig.VERSION_CODE.toString(),
+                    appMarketingVersion = BuildConfig.VERSION_NAME,
+                    oomKillerEnabled = false,
+                    oomKillerDisabled = false,
+                    oomMemoryLimit = 0L,
+                    powerReportEnabled = false,
+                    platformMetadata = """{"os":"Android"}"""
+                ))
+                val platform = SingBoxPlatform.create(this@GozarVpnService) { mtu ->
+                    val builder = Builder()
+                        .setSession("KimiVPN")
+                        .setMtu(mtu.coerceIn(576, 9000))
+                        .addAddress("172.19.0.1", 30)
+                        .addDnsServer("1.1.1.1")
+                        .addRoute("0.0.0.0", 0)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+                    builder.addAddress("fdfe:dcba:9876::1", 126)
+                    builder.addRoute("::", 0)
+                    applyPerApp(builder)
+                    val pfd = builder.establish() ?: error("VPN permission not granted")
+                    tunFd = pfd
+                    pfd.fd
                 }
-                runCatching { Gozarcore.stop() }
-                Gozarcore.start(configJson, pfd.detachFd().toLong())
-                Log.i(TAG, "Xray core started, tunnel up")
-                val tor = torSpec
-                if (tor != null) {
-                    if (!TorController.available(applicationContext)) {
-                        die("Tor engine is not bundled in this build")
-                        return@launch
-                    }
-                    val parts = tor.split("|")
-                    val up = withContext(Dispatchers.IO) {
-                        TorController.start(
-                            applicationContext,
-                            parts.getOrElse(0) { "" },
-                            parts.getOrElse(1) { "0" } == "1"
-                        )
-                    }
-                    if (!up) {
-                        TorController.stop()
-                        die("Tor failed to start")
-                        return@launch
-                    }
-                }
+                val server = checkNotNull(newCommandServer(this@GozarVpnService, platform))
+                server.start()
+                commandServer = server
+                val store = ConfigStore.get(applicationContext)
+                val include = if (store.perAppMode.value == PerAppMode.ALLOWLIST) store.perAppList.value else emptyList()
+                val exclude = if (store.perAppMode.value == PerAppMode.BLOCKLIST) store.perAppList.value + packageName else listOf(packageName)
+                server.startOrReloadService(configJson, OverrideOptions(false, include, exclude))
+                if (tunFd == null) error("sing-box did not establish the Android TUN")
                 VpnBridge.sendConnected(applicationContext)
                 startPolling()
+                startAutoSelect()
+                Log.i(TAG, "sing-box libbox started; Android TUN established")
             } catch (e: Exception) {
-                Log.e(TAG, "Xray core failed to start", e)
-                die(e.message ?: "Engine failed to start")
+                Log.e(TAG, "sing-box failed to start", e)
+                die(e.message ?: "sing-box failed to start")
             }
         }
     }
+
+    private fun stopCore() {
+        val server = commandServer
+        commandServer = null
+        if (server != null) runCatching {
+            server.closeService()
+            server.goClose()
+        }.onFailure { Log.w(TAG, "libbox shutdown failed", it) }
+    }
+
+    override fun serviceStop() {
+        if (!tearingDown) die(null)
+    }
+
+    override fun serviceReload() {
+        val server = commandServer ?: return
+        val config = activeConfig
+        if (config.isNotBlank()) scope.launch {
+            runCatching {
+                server.startOrReloadService(config, OverrideOptions(false, emptyList(), listOf(packageName)))
+            }.onFailure { Log.e(TAG, "libbox reload failed", it) }
+        }
+    }
+
+    override fun getSystemProxyStatus(): SystemProxyStatus = SystemProxyStatus(false, false)
+    override fun setSystemProxyEnabled(enabled: Boolean) = Unit
+    override fun triggerNativeCrash() { throw RuntimeException("libbox requested native crash") }
+    override fun writeDebugMessage(message: String) { Log.d("sing-box", message) }
+    override fun connectSSHAgent(): Int = -1
 
     private fun startAutoSelect() {
         if (autoJob?.isActive == true) return
@@ -177,7 +200,7 @@ class GozarVpnService : VpnService() {
         )
         Log.d(TAG, "switching tunnel to ${config.name}")
         pollJob?.cancel(); pollJob = null
-        runCatching { Gozarcore.stop() }
+        stopCore()
         AetherController.stop()
         TorController.stop()
         runCatching { tunFd?.close() }; tunFd = null
@@ -201,7 +224,6 @@ class GozarVpnService : VpnService() {
                 }
             }
         }.onFailure { Log.w(TAG, "geo assets not bundled: ${it.message}") }
-        Gozarcore.setAssetPath(dir.absolutePath)
     }
 
     private fun applyPerApp(builder: Builder) {
@@ -236,8 +258,8 @@ class GozarVpnService : VpnService() {
             var lastUp = 0L
             var lastDown = 0L
             while (isActive && !tearingDown) {
-                val up = Gozarcore.queryUplink()
-                val down = Gozarcore.queryDownlink()
+                val up = TrafficStats.getUidTxBytes(Process.myUid()).coerceAtLeast(0L)
+                val down = TrafficStats.getUidRxBytes(Process.myUid()).coerceAtLeast(0L)
                 val upSpeed = (up - lastUp).coerceAtLeast(0L)
                 val downSpeed = (down - lastDown).coerceAtLeast(0L)
                 lastUp = up; lastDown = down
@@ -302,6 +324,8 @@ class GozarVpnService : VpnService() {
 
     override fun onDestroy() {
         stopAutoSelect()
+        stopCore()
+        runCatching { tunFd?.close() }; tunFd = null
         AetherController.stop()
         TorController.stop()
         runCatching { blockFd?.close() }; blockFd = null

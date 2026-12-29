@@ -54,7 +54,6 @@ jobs:
 
       - name: Verify native prerequisites
         run: |
-          test -f app/libs/gozarcore.aar
           for f in \
             strongswan/src/libstrongswan/asn1/oid.c \
             strongswan/src/libstrongswan/asn1/oid.h \

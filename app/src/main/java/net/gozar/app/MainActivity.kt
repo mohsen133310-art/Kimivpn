@@ -321,7 +321,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
-import gozarcore.Gozarcore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -746,14 +745,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        lifecycleScope.launch(Dispatchers.Default) {
-            Gozarcore.setLogger(object : gozarcore.Logger {
-                override fun log(line: String?) {
-                    android.util.Log.i("XrayCore", line ?: "")
-                }
-            })
-            withContext(Dispatchers.Main) { warm() }
-        }
+        lifecycleScope.launch { warm() }
         startAutoSwitch()
         lifecycleScope.launch {
             SecureScreen.on.collect { secure ->
@@ -1011,14 +1003,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (IkeController.active) IkeController.disconnect(this)
-        val json = ConfigBuilder.build(config, store.fragment.value, store.splitRouting.value, store.sniffing.value, store.sniffTypes.value, mux = store.mux.value, muxConcurrency = store.muxConcurrency.value, adBlock = store.adBlock.value, fakeDns = store.fakeDns.value,
-            encryptedDns = store.encryptedDns.value,
-            torBase = if (config.protocol == "tor" && config.torBaseId.isNotEmpty())
-                store.configs.value.find { it.id == config.torBaseId } else null,
-            chainBase = if (config.chainId.isNotEmpty())
-                store.configs.value.find { it.id == config.chainId } else null,
-            onionRouting = store.onionRouting.value,
-            coreLogLevel = store.coreLogLevel.value)
+        val json = SingBoxConfigBuilder.build(config)
         VpnState.setConnecting(config.id)
         val aether = if (config.protocol == "aether") AetherController.spec(config) else ""
         val intent = VpnService.prepare(this)
@@ -1046,17 +1031,10 @@ class MainActivity : ComponentActivity() {
     private fun startBlockOnly() {
         if (!store.adBlock.value || !store.blockWhenOff.value) return
         if (VpnService.prepare(this) != null) return
-        val json = ConfigBuilder.build(
-            ProxyConfig(name = "adblock", protocol = "freedom", address = "127.0.0.1", port = 1),
-            splitRouting = store.splitRouting.value,
-            sniffing = store.sniffing.value,
-            sniffTypes = store.sniffTypes.value,
-            adBlock = true,
-            directOnly = true,
-            fakeDns = store.fakeDns.value,
-            encryptedDns = store.encryptedDns.value,
-            coreLogLevel = store.coreLogLevel.value
+        val json = SingBoxConfigBuilder.build(
+            ProxyConfig(name = "adblock", protocol = "http", address = "127.0.0.1", port = 1), directOnly = true
         )
+
         startTunnel(json, Strings.get(store.lang.value, "adblock_notif"), "", null)
     }
 
@@ -2399,7 +2377,7 @@ private fun ConfigPickerScreen(
                                             Pinger.pingIke(cfg.address)
                                         } else {
                                             val ms = withContext(Dispatchers.IO) {
-                                                Gozarcore.measureDelay(ConfigBuilder.buildForTest(cfg))
+                                                SingBoxProbe.measureDelay(cfg)
                                             }
                                             if (ms >= 0) PingResult.Ok(ms.toInt())
                                             else PingResult.Failed
@@ -2737,9 +2715,7 @@ private fun ConfigPickerScreen(
                                                     Pinger.pingIke(cfg.address)
                                                 } else {
                                                     val ms = withContext(Dispatchers.IO) {
-                                                        Gozarcore.measureDelay(
-                                                            ConfigBuilder.buildForTest(cfg)
-                                                        )
+                                                        SingBoxProbe.measureDelay(cfg)
                                                     }
                                                     if (ms >= 0) PingResult.Ok(ms.toInt())
                                                     else PingResult.Failed
@@ -6944,11 +6920,7 @@ private fun AboutCard(
     }
 }
 
-private fun xrayCoreVersion(): String = runCatching {
-    Class.forName("gozarcore.Gozarcore")
-        .getMethod("xrayVersion")
-        .invoke(null) as String
-}.getOrNull()?.takeIf { it.isNotBlank() } ?: "—"
+private fun xrayCoreVersion(): String = "sing-box 1.14.11"
 
 private val PRIVACY_EN = """
 GRoute is built to protect your privacy.
@@ -7181,8 +7153,8 @@ private fun StabilityTestScreen(store: ConfigStore, modifier: Modifier = Modifie
         phase = StabilityTest.Phase.PING
         val testJson =
             if (cfg != null && cfg.protocol.trim().lowercase() != "ikev2")
-                ConfigBuilder.buildForTest(cfg)
-            else ConfigBuilder.buildForTestDirect()
+                SingBoxConfigBuilder.build(cfg)
+            else SingBoxConfigBuilder.build(ProxyConfig("direct", "http", "127.0.0.1", 1), directOnly = true)
         testJob = scope.launch {
             val r = StabilityTest.run(testJson) { ph, v ->
                 phase = ph
