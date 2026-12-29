@@ -3247,7 +3247,7 @@ private fun ManualConfigScreen(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        OutlinedTextField(name, { name = it }, label = { Text(t("name_optional")) }, singleLine = true, textStyle = LocalTextStyle.current.copy(fontFamily = scriptFont(name)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(name, { name = it }, label = { Text("نام کانفیگ") }, singleLine = true, textStyle = LocalTextStyle.current.copy(fontFamily = scriptFont(name)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
         LabeledDropdown(t("protocol"), listOf("vless", "vmess", "trojan", "shadowsocks", "hysteria2", "wireguard", "ikev2", "socks", "http"), protocol) { protocol = it }
         OutlinedTextField(address, { address = it }, label = { Text(t("address")) }, singleLine = true, textStyle = LocalTextStyle.current.copy(fontFamily = monoFont()), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
         if (protocol != "ikev2") OutlinedTextField(
@@ -3374,6 +3374,7 @@ private fun ManualConfigScreen(
                 onClick = {
                     val p = if (protocol == "ikev2") 500 else port.toIntOrNull()
                     when {
+                        name.isBlank() -> error = "نام کانفیگ را وارد کن"
                         address.isBlank() -> error = t("err_address")
                         p == null || p !in 1..65535 -> error = t("err_port")
                         (protocol == "vless" || protocol == "vmess") && uuid.isBlank() -> error = t("err_uuid")
