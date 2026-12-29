@@ -1093,6 +1093,7 @@ private fun GozarApp(
 
     var showPicker by remember { mutableStateOf(false) }
     var showManual by remember { mutableStateOf(false) }
+    var createdConfigPreview by remember { mutableStateOf<ProxyConfig?>(null) }
     var showProjects by remember { mutableStateOf(false) }
     var showTorNodes by remember { mutableStateOf(false) }
     var showWindscribe by remember { mutableStateOf(false) }
@@ -1258,11 +1259,12 @@ private fun GozarApp(
     var sshSubScreen by remember { mutableStateOf(false) }
     val page = pagerState.currentPage
     val onSettingsTab = page == PAGE_SETTINGS
-    val subScreenOpen = (page == PAGE_SSH && sshSubScreen) || (page == PAGE_HOME && (showPicker || showManual || showProjects || showTorNodes || showWindscribe || showScanner || exportConfigs != null)) || (onSettingsTab && (usageDetail || perAppDetail || logsDetail || stabilityDetail || aboutDetail || cleanIpDetail || themeDetail || toolsDetail || connDetail || prefsDetail || netMonDetail || netCatDetail || netCatIndex >= 0 || checkHostDetail))
+    val subScreenOpen = (page == PAGE_SSH && sshSubScreen) || (page == PAGE_HOME && (showPicker || showManual || showProjects || showTorNodes || showWindscribe || showScanner || exportConfigs != null || createdConfigPreview != null)) || (onSettingsTab && (usageDetail || perAppDetail || logsDetail || stabilityDetail || aboutDetail || cleanIpDetail || themeDetail || toolsDetail || connDetail || prefsDetail || netMonDetail || netCatDetail || netCatIndex >= 0 || checkHostDetail))
 
     val screenKey = when {
         page == PAGE_SHOP -> "shop"
         page == PAGE_SSH -> "ssh"
+        page == PAGE_HOME && createdConfigPreview != null -> "configpreview"
         page == PAGE_HOME && exportConfigs != null -> "export"
         page == PAGE_HOME && showManual -> "manual"
         page == PAGE_HOME && showTorNodes -> "tornodes"
@@ -1291,6 +1293,7 @@ private fun GozarApp(
 
     fun pop() {
         when {
+            createdConfigPreview != null -> createdConfigPreview = null
             exportConfigs != null -> exportConfigs = null
             showManual -> { showManual = false; editingConfig = null }
             showWindscribe -> showWindscribe = false
@@ -1368,6 +1371,7 @@ private fun GozarApp(
                         Text(
                             mixedText(when (screenKey) {
                                 "manual" -> if (editingConfig != null) t("edit_config_title") else t("add_config_title")
+                                "configpreview" -> "نمایش کانفیگ"
                                 "export" -> t("export_title")
                                 "picker" -> t("choose_server")
                                 "projects" -> t("free_projects")
@@ -1400,6 +1404,7 @@ private fun GozarApp(
                 navigationIcon = {
                     when (screenKey) {
                         "manual" -> BounceIconButton(onClick = { showManual = false; editingConfig = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        "configpreview" -> BounceIconButton(onClick = { createdConfigPreview = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                         "export" -> BounceIconButton(onClick = { exportConfigs = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                         "picker" -> BounceIconButton(onClick = { showPicker = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                         "projects" -> BounceIconButton(onClick = { showProjects = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
@@ -1525,6 +1530,7 @@ private fun GozarApp(
                 )
             } else if (p == PAGE_HOME) {
                 val connKey = when {
+                    createdConfigPreview != null -> "configpreview"
                     exportConfigs != null -> "export"
                     showManual -> "manual"
                     showScanner -> "scanqr"
@@ -1543,6 +1549,9 @@ private fun GozarApp(
                     label = "connTab"
                 ) { key ->
                     when (key) {
+                        "configpreview" -> createdConfigPreview?.let { cfg ->
+                            PixConfigPreviewScreen(config = cfg, onDone = { createdConfigPreview = null })
+                        }
                         "export" -> ExportConfigScreen(
                             configs = exportConfigs ?: emptyList(),
                             onCancel = { exportConfigs = null }
@@ -1551,6 +1560,7 @@ private fun GozarApp(
                             existing = editingConfig,
                             onSave = { cfg ->
                                 if (editingConfig != null) store.update(cfg) else store.add(cfg)
+                                createdConfigPreview = cfg
                                 showManual = false; editingConfig = null
                             },
                             onCancel = { showManual = false; editingConfig = null }
