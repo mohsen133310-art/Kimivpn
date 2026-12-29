@@ -138,26 +138,18 @@ GRoute ships a fuller diagnostic set than most clients, which matters when a ser
 - **Check host** — reachability from check-host.net nodes worldwide, plus ASN, organisation, and geolocation for any address.
 - **Network radar** — checks which sites are up, blocked, or geo-restricted on your current network, grouped by category.
 - **IP intelligence** — flags whether your exit IP is recognised as a datacentre, VPN, proxy, Tor, or abuse range.
-- **Engine logs** — Xray, Tor, and Aether runtime output, with credentials automatically redacted.
+- **Engine logs** — sing-box, Tor, and Aether runtime output, with credentials automatically redacted.
 
 ---
 
 ## Building from source
 
-**Requirements:** JDK 17, Android SDK 36, NDK `27.3.13750724`, Go 1.26 (only if rebuilding the core).
+**Requirements:** JDK 17, Android SDK 36, and NDK `27.3.13750724`.
 
 ```bash
 git clone --recurse-submodules https://github.com/SuOracle/GRoute.git
 cd GRoute
 ./gradlew assembleRelease
-```
-
-The Xray bridge ships as a prebuilt `app/libs/gozarcore.aar`. To rebuild it yourself:
-
-```bash
-go install golang.org/x/mobile/cmd/gomobile@latest
-gomobile init
-gomobile bind -target=android/arm64,android/arm -androidapi 26 -o app/libs/gozarcore.aar .
 ```
 
 Signing is driven by environment variables (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`); without them the release build stays unsigned. Releases are cut by pushing a `v*` tag, which runs [`.github/workflows/release.yml`](.github/workflows/release.yml).
@@ -166,7 +158,7 @@ Signing is driven by environment variables (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`
 
 ## Tech stack
 
-Kotlin · Jetpack Compose · Material 3 · Xray-core via gomobile · strongSwan for IKEv2 · minSdk 26 · targetSdk 36
+Kotlin · Jetpack Compose · Material 3 · sing-box libbox 1.14.11 · strongSwan for IKEv2 · minSdk 26 · targetSdk 36
 
 ---
 
@@ -188,7 +180,7 @@ Questions or issues? Open an [issue](https://github.com/SuOracle/GRoute/issues) 
 
 ## License
 
-[GPL-3.0](LICENSE). Bundled Xray-core remains under its own MPL-2.0 license; strongSwan under GPL-2.0.
+[GPL-3.0](LICENSE). sing-box is distributed under its upstream license; strongSwan under GPL-2.0.
 
 <div align="center">
 

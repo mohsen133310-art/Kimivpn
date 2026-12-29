@@ -307,7 +307,7 @@ class GozarVpnService : VpnService(), CommandServerHandler {
 
     private fun enterKillSwitch(reason: String) {
         pollJob?.cancel(); pollJob = null
-        runCatching { Gozarcore.stop() }
+        stopCore()
         runCatching { tunFd?.close() }; tunFd = null
         val b = Builder()
             .setSession("GozarNet (blocked)")
