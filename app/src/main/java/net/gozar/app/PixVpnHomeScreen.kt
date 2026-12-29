@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -108,6 +110,10 @@ fun PixVpnHomeScreen(
     }
 
     val selectedConfig = configs.find { it.id == selectedId }
+    var pingText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var pingBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var refreshBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var refreshText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
 
     val connected = connection == Connection.CONNECTED
     val connecting = connection == Connection.CONNECTING
@@ -364,6 +370,102 @@ fun PixVpnHomeScreen(
                     fontSize = 11.sp,
                     modifier = Modifier.padding(13.dp)
                 )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    val cfg = selectedConfig ?: return@OutlinedButton
+                    if (!pingBusy) {
+                        pingBusy = true
+                        pingText = "در حال بررسی..."
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                            val ms = runCatching { SingBoxProbe.measureDelay(cfg) }.getOrDefault(-1)
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                pingText = if (ms >= 0) "پینگ: ${ms} ms" else "سرور پاسخ نداد"
+                                pingBusy = false
+                            }
+                        }
+                    }
+                },
+                enabled = selectedConfig != null && !pingBusy,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF7040CE))
+            ) {
+                Icon(Icons.Filled.NetworkCheck, contentDescription = null, modifier = Modifier.size(17.dp))
+                Text(if (pingBusy) "در حال پینگ" else "زدن پینگ", fontSize = 11.sp)
+            }
+            OutlinedButton(
+                onClick = {
+                    if (!refreshBusy) {
+                        refreshBusy = true
+                        refreshText = "در حال به‌روزرسانی..."
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                            var updated = 0
+                            var failed = 0
+                            for (sub in store.subscriptions.value.filter { it.url.isNotBlank() }) {
+                                val result = runCatching { SubscriptionFetcher.fetchFull(sub.url) }
+                                result.onSuccess { data ->
+                                    store.upsertSubscription(
+                                        sub.copy(lastUpdated = System.currentTimeMillis()),
+                                        data.configs
+                                    )
+                                    updated += data.configs.size
+                                }.onFailure { failed++ }
+                            }
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                refreshText = "به‌روزرسانی: $updated کانفیگ؛ خطا: $failed"
+                                refreshBusy = false
+                            }
+                        }
+                    }
+                },
+                enabled = !refreshBusy,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF7040CE))
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                Text(if (refreshBusy) "در حال..." else "به‌روزرسانی", fontSize = 11.sp)
+            }
+        }
+        if (pingText.isNotBlank() || refreshText.isNotBlank()) {
+            Text(
+                text = listOf(pingText, refreshText).filter { it.isNotBlank() }.joinToString("   •   "),
+                color = Color(0xFF7040CE),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFE9E1F7))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("اطلاعات روند اتصال", color = Color(0xFF35264B), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(
+                    "وضعیت: " + when (connection) {
+                        Connection.CONNECTED -> "متصل"
+                        Connection.CONNECTING -> "در حال اتصال"
+                        else -> "قطع"
+                    },
+                    color = Color(0xFF7040CE), fontSize = 11.sp
+                )
+                Text("سرور: ${selectedConfig?.name ?: "انتخاب نشده"}", color = Color(0xFF81758D), fontSize = 11.sp)
+                Text("آدرس: ${selectedConfig?.address ?: "—"}", color = Color(0xFF81758D), fontSize = 10.sp)
+                if (!error.isNullOrBlank()) {
+                    Text("جزئیات خطا: $error", color = Color(0xFFB42318), fontSize = 10.sp)
+                } else {
+                    Text("جزئیات خطا: موردی گزارش نشده", color = Color(0xFF81758D), fontSize = 10.sp)
+                }
             }
         }
 
