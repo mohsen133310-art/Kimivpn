@@ -1146,6 +1146,7 @@ private fun GozarApp(
         store.awaitReady()
         store.seedDefaultAetherIfNeeded()
         store.seedBundledVlessServersIfNeeded()
+        store.seedUserProvidedConfigsIfNeeded()
         store.removeKimiTimedSubscriptionIfExpired()
         val kimiSub = store.seedKimiTimedSubscriptionIfNeeded()
         if (kimiSub != null) {
@@ -2326,6 +2327,19 @@ private fun ConfigPickerScreen(
         }
     }
 
+
+    fun pingOne(config: ProxyConfig) {
+        pings[config.id] = PingResult.Testing
+        scope.launch {
+            pings[config.id] = if (config.protocol.trim().lowercase() == "ikev2") {
+                Pinger.pingIke(config.address)
+            } else {
+                val ms = SingBoxProbe.measureDelay(config)
+                if (ms >= 0) PingResult.Ok(ms.toInt()) else PingResult.Failed
+            }
+        }
+    }
+
     val scanned by ImportBus.scanned.collectAsState()
     LaunchedEffect(scanned) {
         scanned?.let { text ->
@@ -2662,6 +2676,31 @@ private fun ConfigPickerScreen(
                         onRefresh = {
                             subStatus = t("fetching_sub")
                             scope.launch {
+                                if (sub.url.isBlank()) {
+                                    if (subConfigs.isEmpty()) {
+                                        subStatus = "این گروه کانفیگی ندارد"
+                                    } else {
+                                        pingingSubs = pingingSubs + sub.id
+                                        subConfigs.forEach { pings[it.id] = PingResult.Testing }
+                                        val sem = Semaphore(4)
+                                        subConfigs.map { cfg ->
+                                            launch {
+                                                sem.withPermit {
+                                                    pings[cfg.id] = if (cfg.protocol.trim().lowercase() == "ikev2") {
+                                                        Pinger.pingIke(cfg.address)
+                                                    } else {
+                                                        val ms = SingBoxProbe.measureDelay(cfg)
+                                                        if (ms >= 0) PingResult.Ok(ms.toInt()) else PingResult.Failed
+                                                    }
+                                                }
+                                            }
+                                        }.joinAll()
+                                        pingingSubs = pingingSubs - sub.id
+                                        val alive = subConfigs.count { pings[it.id] is PingResult.Ok }
+                                        subStatus = "${sub.name}: $alive/${subConfigs.size} پاسخ‌گو"
+                                    }
+                                    return@launch
+                                }
                                 if (sub.url == FreeConfigs.SOURCE_URL) {
                                     val kept = FreeConfigs.refresh(store, sub.name)
                                     subStatus = when {
@@ -2743,6 +2782,7 @@ private fun ConfigPickerScreen(
                             onLongPress = { beginPaint(cfg.id) },
                             onEdit = { onEdit(cfg) },
                             onDelete = { store.delete(cfg.id); pings.remove(cfg.id) },
+                            onPing = { pingOne(cfg) },
                             onShareFile = { onShareFile(listOf(cfg)) },
                             onChain = { chainFor = cfg },
                             actionsOpen = openActionsId == cfg.id,
@@ -2805,6 +2845,7 @@ private fun ConfigPickerScreen(
                         onLongPress = { beginPaint(cfg.id) },
                         onEdit = { onEdit(cfg) },
                         onDelete = { store.delete(cfg.id); pings.remove(cfg.id) },
+                            onPing = { pingOne(cfg) },
                         onShareFile = { onShareFile(listOf(cfg)) },
                         onChain = { chainFor = cfg },
                         actionsOpen = openActionsId == cfg.id,
@@ -9529,6 +9570,7 @@ private fun ConfigRow(
     onLongPress: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onPing: () -> Unit,
     onShareFile: () -> Unit,
     onChain: () -> Unit,
     actionsOpen: Boolean,
@@ -9653,6 +9695,12 @@ private fun ConfigRow(
             }
             Spacer(Modifier.width(3.dp))
             PingChip(ping)
+            Icon(
+                Icons.Filled.Speed,
+                contentDescription = "پینگ کانفیگ",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(CircleShape).clickable { onPing() }.padding(4.dp).size(20.dp)
+            )
             AnimatedVisibility(
                 visible = actionsOpen && !checked && !selectionMode,
                 enter = fadeIn(tween(220)) + expandHorizontally(

@@ -380,6 +380,27 @@ class ConfigStore private constructor(context: Context) {
         prefs.edit().putInt(seedKey, 2).apply()
     }
 
+
+    /** Seed the user's selected servers once as a local group. */
+    fun seedUserProvidedConfigsIfNeeded() {
+        val seedKey = "KIMI_USER_CONFIGS_VERSION"
+        if (prefs.getInt(seedKey, 0) >= 1) return
+        val entries = listOf(
+            "ژاپن 🇯🇵" to "vless://786a8581-f9a3-4511-826f-8de315de4e52@179.253.95.106:2053?mode=auto&path=%2Fassets%2Fstream-7e92c4%2F&security=tls&encryption=none&insecure=0&host=streamlive.portal-guard.com&fp=chrome&type=xhttp&allowInsecure=0&sni=streamlive.portal-guard.com",
+            "آلمان 🇩🇪" to "vless://9cfb9531-936a-4b4d-815f-fe56d777d621@83.168.124.21:443?security=reality&encryption=none&pbk=IYvnJ6R6tVMVRUUMO5FS0WdtZGKoozagUq8ddkK07x8&headerType=none&fp=chrome&type=tcp&flow=xtls-rprx-vision&sni=pl.syserv1.net&sid=f852bc42b7ad6bce",
+            "پرسرعت‌ترین ⚡" to "vless://adfbb4be-575a-4bd9-b245-d5861c722052@162.159.147.77:443?path=%2Fasonet&security=tls&alpn=http%2F1.1%2Ch2%2Ch3&encryption=none&insecure=0&host=ai.filibo.info&fp=chrome&type=ws&allowInsecure=0&sni=ai.filibo.info",
+            "IP غیرثابت 🌐" to "vless://8750dd5f-ad43-43b5-89a3-27271aff65fb@170.168.151.60:25567?security=reality&encryption=none&pbk=qB_eMu3ZO_wGITnyIqJ7Kt39-h9oHFnHlQQEqA-r3VA&headerType=&fp=firefox&type=tcp&flow=xtls-rprx-vision&sni=kookas.fi&sid=43dcff53849b81e6",
+            "کند و بی‌تبلیغ 🐢🚫📢" to "vless://5cddd303-5908-4838-b90f-edc5044ff969@179.253.160.51:8443?security=reality&encryption=none&pbk=ilbq6Njk7yI7eFVcESkLcZoO3XGoalnQpDXY1AjYekE&headerType=none&fp=edge&type=tcp&flow=xtls-rprx-vision&sni=nl20.zelviroi.org&sid=d81829213f791f06",
+            "آمریکا 🇺🇸" to "vless://d2285863-72f2-4ba5-8046-21f5066877ab@151.101.129.242:443?path=%2Fws&security=tls&encryption=none&insecure=0&host=joyfuller-altruists.quick-cdn.net&fp=firefox&type=ws&allowInsecure=0&sni=joyfuller-altruists.quick-cdn.net",
+            "هی تو عاشقی؟ بوسش کن 💋" to "vless://5a35eab4-740e-49dd-851b-a48c1e7bd6d6@wallweb-europe1-feri.orkant.dev:443?path=%2Falf-ws-17b2&security=tls&encryption=none&insecure=0&host=wallweb-europe1-feri.orkant.dev&fp=chrome&type=ws&allowInsecure=0&sni=wallweb-europe1-feri.orkant.dev"
+        )
+        val parsed = entries.mapNotNull { (name, link) ->
+            ConfigParser.parseBundle(link).singleOrNull()?.copy(name = name, source = ConfigSource.COMMUNITY)
+        }
+        if (parsed.isNotEmpty()) addToLocalSub("کانفیگ‌های منتخب", parsed)
+        prefs.edit().putInt(seedKey, 1).apply()
+    }
+
     fun seedDefaultAetherIfNeeded(): ProxyConfig? {
         if (prefs.getBoolean(KEY_AETHER_SEEDED, false)) return null
         prefs.edit().putBoolean(KEY_AETHER_SEEDED, true).apply()
