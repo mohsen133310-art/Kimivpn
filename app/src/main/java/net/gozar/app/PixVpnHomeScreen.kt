@@ -71,7 +71,11 @@ fun PixVpnHomeScreen(
 ) {
     val configs by store.configs.collectAsState()
     val connection by VpnState.state.collectAsState()
+    val activeConfigId by VpnState.activeId.collectAsState()
     val error by VpnState.error.collectAsState()
+    LaunchedEffect(activeConfigId, configs) {
+        UsageStore.currentConfigKey = configs.find { it.id == activeConfigId }?.name
+    }
     val picking by VpnState.picking.collectAsState()
     var totalUp by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var totalDown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
