@@ -7,7 +7,7 @@ data class ServerReport(
 
 object ServerProbe {
 
-    private const val CORE_NAMES = "xray|v2ray|sing-box|hysteria|trojan-go"
+    private const val CORE_NAMES = "sing-box|hysteria|trojan"
 
     private val HOSTNAME = Regex("^[A-Za-z0-9._:-]{1,253}$")
 
@@ -94,8 +94,8 @@ object ServerProbe {
 
         val errors = run(
             "core log",
-            "{ journalctl -u xray -n 25 --no-pager 2>/dev/null; " +
-                "tail -n 25 /var/log/xray/error.log 2>/dev/null; } " +
+            "{ journalctl -u sing-box -n 25 --no-pager 2>/dev/null; " +
+                "tail -n 25 /var/log/sing-box/error.log 2>/dev/null; } " +
                 "| grep -iE 'error|failed|refused|denied' | tail -6"
         )
         checks += if (errors.out.isNotBlank()) {

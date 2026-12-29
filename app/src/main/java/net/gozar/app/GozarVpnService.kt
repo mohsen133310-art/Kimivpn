@@ -42,6 +42,8 @@ class GozarVpnService : VpnService(), CommandServerHandler {
     private var autoJob: Job? = null
     @Volatile private var commandServer: CommandServer? = null
     @Volatile private var activeConfig: String = ""
+    @Volatile private var stoppingCore = false
+    @Volatile private var libboxSetup = false
 
     override fun onCreate() {
         super.onCreate()
@@ -87,7 +89,7 @@ class GozarVpnService : VpnService(), CommandServerHandler {
             try {
                 val workDir = getExternalFilesDir(null) ?: filesDir
                 workDir.mkdirs()
-                setup(SetupOptions(
+                if (!libboxSetup) setup(SetupOptions(
                     basePath = filesDir.absolutePath,
                     workingPath = workDir.absolutePath,
                     tempPath = cacheDir.absolutePath,
@@ -104,7 +106,7 @@ class GozarVpnService : VpnService(), CommandServerHandler {
                     oomMemoryLimit = 0L,
                     powerReportEnabled = false,
                     platformMetadata = """{"os":"Android"}"""
-                ))
+                )).also { libboxSetup = true }
                 val platform = SingBoxPlatform.create(this@GozarVpnService) { mtu ->
                     val builder = Builder()
                         .setSession("KimiVPN")
@@ -142,14 +144,21 @@ class GozarVpnService : VpnService(), CommandServerHandler {
     private fun stopCore() {
         val server = commandServer
         commandServer = null
-        if (server != null) runCatching {
-            server.closeService()
-            server.goClose()
-        }.onFailure { Log.w(TAG, "libbox shutdown failed", it) }
+        if (server != null) {
+            stoppingCore = true
+            try {
+                server.closeService()
+                server.goClose()
+            } catch (e: Exception) {
+                Log.w(TAG, "libbox shutdown failed", e)
+            } finally {
+                stoppingCore = false
+            }
+        }
     }
 
     override fun serviceStop() {
-        if (!tearingDown) die(null)
+        if (!tearingDown && !stoppingCore) die(null)
     }
 
     override fun serviceReload() {
@@ -190,14 +199,7 @@ class GozarVpnService : VpnService(), CommandServerHandler {
     private fun switchTunnel(config: ProxyConfig) {
         if (tearingDown) return
         val store = ConfigStore.get(applicationContext)
-        val json = ConfigBuilder.build(
-            config, store.fragment.value, store.splitRouting.value,
-            store.sniffing.value, store.sniffTypes.value,
-            adBlock = store.adBlock.value,
-            fakeDns = store.fakeDns.value,
-            encryptedDns = store.encryptedDns.value,
-            onionRouting = store.onionRouting.value
-        )
+        val json = SingBoxConfigBuilder.build(config)
         Log.d(TAG, "switching tunnel to ${config.name}")
         pollJob?.cancel(); pollJob = null
         stopCore()
@@ -289,7 +291,7 @@ class GozarVpnService : VpnService(), CommandServerHandler {
         stopAutoSelect()
         pollJob?.cancel()
         pollJob = null
-        runCatching { Gozarcore.stop() }
+        stopCore()
         AetherController.stop()
         TorController.stop()
         if (error != null) VpnBridge.sendError(applicationContext, error)

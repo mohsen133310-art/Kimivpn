@@ -4,7 +4,7 @@
 
 # GRoute (جی‌روت)
 
-**A lightweight Android VPN client built on [Xray-core](https://github.com/XTLS/Xray-core) for getting past internet restrictions — with a clean Jetpack Compose UI in English and Persian.**
+**A lightweight Android VPN client powered by [sing-box](https://github.com/SagerNet/sing-box) for getting past internet restrictions — with a clean Jetpack Compose UI in English and Persian.**
 
 [فارسی](README-fa.md) · [Releases](https://github.com/SuOracle/GRoute/releases) · [Telegram](https://t.me/OracleVPNsupport)
 
